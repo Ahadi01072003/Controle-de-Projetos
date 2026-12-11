@@ -2724,12 +2724,17 @@ function vReplans() {
     if (r.iniDe !== r.iniPara) ch.push(`Início ${fds(P(r.iniDe))} → ${fds(P(r.iniPara))} ${dlt(dd(P(r.iniDe), P(r.iniPara)))}`);
     if (r.fimDe !== r.fimPara) ch.push(`Fim ${fds(P(r.fimDe))} → ${fds(P(r.fimPara))} ${dlt(dd(P(r.fimDe), P(r.fimPara)))}`);
     return g + `<li data-act="open-act" data-id="${x.a.id}" style="cursor:pointer" tabindex="0"><div class="mk">${revSvg(n)}</div><div style="min-width:0">
-      <div class="hd"><span class="mono muted" style="font-size:12px">${esc(x.a.codigo || '')}</span><b>${esc(x.a.titulo)}</b><span class="when">${isNaN(dt) ? '' : dt.toLocaleDateString('pt-BR') + ' ' + dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${r.por && personName(r.por) ? ' · ' + esc(personName(r.por)) : ''}</span></div>
+      <div class="hd"><span class="mono muted" style="font-size:12px">${esc(x.a.codigo || '')}</span><b>${esc(x.a.titulo)}</b><span class="when">${histStamp(r)}</span></div>
       <div class="ch">${ch.join('<span>·</span>')}</div>
       <div class="why"><span class="mot">${esc(MOTIVOS[r.motivo] || r.motivo || 'Outro')}</span>${esc(r.comentario || '')}</div></div></li>`; }).join('')}</ul></div>`;
   return `<div class="rgrid">${kpis}${motHTML}${topHTML}${tl}</div>`;
 }
 function personName(uid) { if (uid === S.userId) return 'você'; return S.names[uid] || ''; }
+// histórico de replanejamentos / correções: data e hora + quem fez
+function histStamp(r) {
+  const dt = new Date(r.em), quem = r.porNome || (r.por === S.userId ? ((S.me && S.me.nome) || 'você') : personName(r.por));
+  return [isNaN(dt) ? '' : `${dt.toLocaleDateString('pt-BR')} às ${dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`, quem ? `por <b class="who">${esc(quem)}</b>` : ''].filter(Boolean).join(' · ');
+}
 
 /* ===================== DRAWER: atividade ===================== */
 function openDrawer(html, focusFirst = true) {
@@ -2758,7 +2763,7 @@ function openAct(id, preset = {}) {
       const dt = new Date(r.em), ch = [];
       if (r.iniDe !== r.iniPara) ch.push(`Início ${fds(P(r.iniDe))} → ${fds(P(r.iniPara))} ${dlt(dd(P(r.iniDe), P(r.iniPara)))}`);
       if (r.fimDe !== r.fimPara) ch.push(`Fim ${fds(P(r.fimDe))} → ${fds(P(r.fimPara))} ${dlt(dd(P(r.fimDe), P(r.fimPara)))}`);
-      return `<li><div class="mk">${revSvg(i + 1)}</div><div><div class="hd"><b>Revisão ${i + 1}</b><span class="when">${isNaN(dt) ? '' : dt.toLocaleDateString('pt-BR')}${r.por && personName(r.por) ? ' · ' + esc(personName(r.por)) : ''}</span></div><div class="ch">${ch.join('<span>·</span>')}</div><div class="why"><span class="mot">${esc(MOTIVOS[r.motivo] || 'Outro')}</span>${esc(r.comentario || '')}</div>${canManage(a.metaId) ? `<button type="button" class="lnk rp-fix" data-act="rp-fix" data-id="${a.id}" data-i="${i}">Foi erro de cadastro? Reclassificar como correção</button>` : ''}</div></li>`;
+      return `<li><div class="mk">${revSvg(i + 1)}</div><div><div class="hd"><b>Revisão ${i + 1}</b><span class="when">${histStamp(r)}</span></div><div class="ch">${ch.join('<span>·</span>')}</div><div class="why"><span class="mot">${esc(MOTIVOS[r.motivo] || 'Outro')}</span>${esc(r.comentario || '')}</div>${canManage(a.metaId) ? `<button type="button" class="lnk rp-fix" data-act="rp-fix" data-id="${a.id}" data-i="${i}">Foi erro de cadastro? Reclassificar como correção</button>` : ''}</div></li>`;
     }).reverse().join('')}</ul>${corrList(a.correcoes)}</div>` : '';
   // resumo do plano numa linha (os quadros de variação ficam em "Mais detalhes")
   const planLine = c ? `<div class="planline"><span>${ic('cal')}Plano <b class="mono">${fds(c.ip)} → ${fds(c.fp)}</b></span><span class="muted">${!c.dIni && !c.dFim ? 'igual ao original' : `original ${fds(c.io)} → ${fds(c.fo)} ${dlt(c.dFim, false)}`}</span>${c.done ? `<span>Concluída ${fds(c.fr)} ${dlt(c.desvio, false)}</span>` : c.canc ? '' : `<span class="${c.rest < 0 ? 'neg' : ''}">${c.rest < 0 ? fdelta(-c.rest) + ' de atraso' : c.rest === 0 ? 'vence hoje' : 'faltam ' + c.rest + ' ' + U()}</span>`}</div>` : '';
@@ -2775,8 +2780,8 @@ function openAct(id, preset = {}) {
         <div class="f ${a ? 'full' : ''}"><label for="a-resp">Responsável</label><select class="sel" id="a-resp" ${dis}><option value="">Sem responsável</option>${pessoaOptions(d.respId, false)}${mode === 'full' ? '<option value="__new">＋ Cadastrar nova pessoa…</option>' : ''}</select></div>
       </div>
       <fieldset class="box"><legend>Planejamento</legend>
-        <div class="fgrid"><div class="f"><label for="a-ini">Início planejado <span class="req">*</span></label><input class="inp" type="date" id="a-ini" value="${esc(d.iniPlan)}" ${dis}></div>
-        <div class="f"><label for="a-fim">Fim planejado <span class="req">*</span></label><input class="inp" type="date" id="a-fim" value="${esc(d.fimPlan)}" ${dis}></div></div>
+        <div class="fgrid"><div class="f"><label for="a-ini">Início planejado <span class="req">*</span></label><input class="inp" type="date" id="a-ini" value="${esc(d.iniPlan)}" ${disx}></div>
+        <div class="f"><label for="a-fim">Fim planejado <span class="req">*</span></label><input class="inp" type="date" id="a-fim" value="${esc(d.fimPlan)}" ${disx}></div></div>
         <div class="planhint" id="a-hint"></div>
       </fieldset>
       <fieldset class="box"><legend>Execução</legend>
@@ -2836,15 +2841,35 @@ async function saveAct() {
   const ed = S.editing; if (!ed) return;
   const a = ed.orig, T = today(), err = $('#a-err');
   if (a && !canManage(a.metaId)) {
-    // responsável: só grava a execução (o banco também confere)
+    // responsável: grava a execução e, se mudou o plano, o replanejamento (o banco também confere)
     const ev = { iniReal: $('#a-inir').value || '', fimReal: $('#a-fimr').value || '', progresso: $('#a-progon').checked ? +$('#a-prog').value : null, ...(canLog(a, null) ? { obs: $('#a-obs').value.trim() } : {}) };
     const ir0 = P(ev.iniReal), fr0 = P(ev.fimReal), fail0 = m => { err.textContent = m; return false; };
+    const ip0 = $('#a-ini').value, fp0 = $('#a-fim').value, rep0 = canLog(a, null) && (ip0 !== a.iniPlan || fp0 !== a.fimPlan);
+    if (rep0) {
+      if (P(ip0) == null || P(fp0) == null) return fail0('Informe o início e o fim planejados.');
+      if (P(fp0) < P(ip0)) return fail0('O fim planejado não pode ser antes do início planejado.');
+      if (subsOf(a).some(s => P(s.iniPlan) < P(ip0) || P(s.fimPlan) > P(fp0))) return fail0('Há etapas fora das novas datas. Replaneje as etapas primeiro ou peça ao gestor.');
+    }
     if (fr0 != null && ir0 == null) return fail0('Informe o início real antes do fim real.');
     if (ir0 != null && fr0 != null && fr0 < ir0) return fail0('O fim real não pode ser antes do início real.');
     if ((ir0 != null && ir0 > T) || (fr0 != null && fr0 > T)) return fail0('Datas reais não podem estar no futuro.');
     if (fr0 != null && ev.progresso != null) ev.progresso = 100;
+    err.textContent = '';
+    if (rep0) {
+      const r0 = await askReplan(a, ip0, fp0, { noCorr: true });
+      if (!r0) return;
+      Object.assign(ev, { iniPlan: ip0, fimPlan: fp0, replans: [...(a.replans || []), { em: nowISO(), por: S.userId, porNome: (S.me && S.me.nome) || '', iniDe: a.iniPlan, iniPara: ip0, fimDe: a.fimPlan, fimPara: fp0, motivo: r0.motivo, comentario: r0.comentario }] });
+      if (!a.iniOrig) ev.iniOrig = a.iniPlan;
+      if (!a.fimOrig) ev.fimOrig = a.fimPlan;
+    }
     ev.atualizadoEm = nowISO();
-    if (await write(() => db.doc('atividades/' + a.id).update(ev))) { logEvt('edicao', a, `Lançamento: ${[ev.iniReal !== (a.iniReal || '') ? 'início real ' + fds(ir0) : '', ev.fimReal !== (a.fimReal || '') ? 'concluída em ' + fds(fr0) : '', ev.progresso !== (a.progresso ?? null) ? 'avanço ' + ev.progresso + '%' : '', 'obs' in ev && ev.obs !== (a.obs || '') ? 'observações' : ''].filter(Boolean).join(', ') || 'sem mudanças'}`); closeDrawer(); toast('Lançamento salvo.', 'ok'); if (fr0 != null && !a.fimReal && fr0 <= P(a.fimPlan)) celebrate(); }
+    if (await write(() => db.doc('atividades/' + a.id).update(ev))) {
+      if (rep0) logEvt('replan', a, `Replanejada: ${fds(P(a.iniPlan))}→${fds(P(ip0))}, ${fds(P(a.fimPlan))}→${fds(P(fp0))} · ${MOTIVOS[ev.replans[ev.replans.length - 1].motivo]}`);
+      const lan = [ev.iniReal !== (a.iniReal || '') ? 'início real ' + fds(ir0) : '', ev.fimReal !== (a.fimReal || '') ? 'concluída em ' + fds(fr0) : '', ev.progresso !== (a.progresso ?? null) ? 'avanço ' + ev.progresso + '%' : '', 'obs' in ev && ev.obs !== (a.obs || '') ? 'observações' : ''].filter(Boolean);
+      if (lan.length || !rep0) logEvt('edicao', a, `Lançamento: ${lan.join(', ') || 'sem mudanças'}`);
+      closeDrawer(); toast(rep0 ? `Replanejamento registrado (revisão ${ev.replans.length}).` : 'Lançamento salvo.', 'ok');
+      if (fr0 != null && !a.fimReal && fr0 <= P(rep0 ? fp0 : a.fimPlan)) celebrate();
+    }
     return;
   }
   const v = {
@@ -2907,7 +2932,7 @@ function nextCode() {
 }
 
 /* replanejamento: motivo obrigatório */
-function askReplan(a, ini, fim) {
+function askReplan(a, ini, fim, opts = {}) {
   return new Promise(res => {
     const io = P(a.iniOrig) ?? P(a.iniPlan), fo = P(a.fimOrig) ?? P(a.fimPlan);
     const n = (a.replans || []).length + 1;
@@ -2917,7 +2942,7 @@ function askReplan(a, ini, fim) {
     openModal(`<form id="frp" novalidate>
       <div class="md-h"><h3>Mudança nas datas planejadas</h3><p>${esc(a.codigo || '')} · ${esc(a.titulo)}</p></div>
       <div class="md-b">
-        <div class="f"><span class="lab">O que é esta mudança?</span><div class="seg-ctl rp-tipo"><label><input type="radio" name="rp-tipo" value="replan" checked>Replanejamento</label><label><input type="radio" name="rp-tipo" value="correcao">Correção de erro de cadastro</label></div>
+        <div class="f" ${opts.noCorr ? 'hidden' : ''}><span class="lab">O que é esta mudança?</span><div class="seg-ctl rp-tipo"><label><input type="radio" name="rp-tipo" value="replan" checked>Replanejamento</label><label><input type="radio" name="rp-tipo" value="correcao">Correção de erro de cadastro</label></div>
           <span class="hint" id="rp-th">O prazo mudou de fato: conta como replanejamento, com motivo, e a variação é medida contra o plano original.</span></div>
         <div class="revcard"><div class="rh">${revSvg(n)}Revisão ${n}</div>
           <table><thead><tr><th></th><th>De</th><th>Para</th><th>vs. anterior</th><th>vs. original</th></tr></thead><tbody>
@@ -2926,7 +2951,7 @@ function askReplan(a, ini, fim) {
           </tbody></table></div>
         <div id="rp-motw"><div class="f"><span class="lab">Motivo <span class="req">*</span></span><div class="chips">${Object.entries(MOTIVOS).map(([k, l]) => `<label><input type="radio" name="rp-mot" value="${k}">${l}</label>`).join('')}</div></div>
         <div class="f"><label for="rp-txt" id="rp-txl">Justificativa <span class="req">*</span></label><textarea class="inp" id="rp-txt" maxlength="600" placeholder="O que aconteceu e o que muda a partir de agora"></textarea></div>
-        </div><p class="muted" id="rp-note" style="margin:0;font-size:12.5px">A data original (${fds(io)} → ${fds(fo)}) continua guardada como referência das variações. O atraso passa a ser medido pelo novo plano.</p>
+        </div>${opts.noCorr ? `<p class="muted" style="margin:0;font-size:12.5px">Fica registrado no histórico da ${opts.oque || 'atividade'} com seu nome, a data e a hora.</p>` : ''}<p class="muted" id="rp-note" style="margin:0;font-size:12.5px">A data original (${fds(io)} → ${fds(fo)}) continua guardada como referência das variações. O atraso passa a ser medido pelo novo plano.</p>
         <p class="err" id="rp-err" role="alert"></p>
       </div>
       <div class="md-f"><button type="button" class="btn ghost" data-act="close-modal">Voltar e revisar</button><button type="submit" class="btn primary">${ic('rev')}Confirmar replanejamento</button></div></form>`);
@@ -3619,7 +3644,7 @@ function vUsuarios() {
       <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="bk-export">${ic('down')}Baixar backup</button><button class="btn" data-act="bk-import">${ic('up')}Restaurar backup</button></div></div>
     <div class="card rise"><div class="card-h"><h2>Como funcionam os acessos</h2></div>
       <div class="lvhelp-grid"><div><b>Leitor</b><span>Vê o projeto (painel, atividades, cronograma, reunião). Não altera nada.</span></div>
-      <div><b>Responsável</b><span>Vê o projeto e lança só nas atividades e etapas em que é o responsável: início, conclusão, avanço e diário. Precisa estar ligado a um responsável cadastrado.</span></div>
+      <div><b>Responsável</b><span>Vê o projeto e lança só nas atividades e etapas em que é o responsável: início, conclusão, avanço, diário e replanejamento (com motivo, fica no histórico). Precisa estar ligado a um responsável cadastrado.</span></div>
       <div><b>Gestor</b><span>Controla o projeto inteiro: atividades, etapas, replanejamentos, diário, reunião e importação.</span></div>
       <div><b>Administrador</b><span>Tudo, em todos os projetos: cria projetos, usuários e acessos.</span></div>
       <div><b>Financeiro (R$)</b><span>Marcado por projeto. Lança e vê contrato, pagamentos, faturamento direto e aditivos. Sem ele, quem é do projeto vê só os totais no painel.</span></div></div></div>
@@ -4815,7 +4840,7 @@ function corrList(cs) {
     const dt = new Date(c.em), ch = [];
     if (c.iniDe !== c.iniPara) ch.push(`Início ${fds(P(c.iniDe))} → ${fds(P(c.iniPara))}`);
     if (c.fimDe !== c.fimPara) ch.push(`Fim ${fds(P(c.fimDe))} → ${fds(P(c.fimPara))}`);
-    return `<li>${ic('editar')}<div><b>${ch.join(' · ') || 'Datas corrigidas'}</b><span class="muted">${isNaN(dt) ? '' : dt.toLocaleDateString('pt-BR')}${c.por && personName(c.por) ? ' · ' + esc(personName(c.por)) : ''}${c.reclass ? ' · reclassificado de replanejamento' : ''}</span>${c.comentario ? `<span>${esc(c.comentario)}</span>` : ''}</div></li>`;
+    return `<li>${ic('editar')}<div><b>${ch.join(' · ') || 'Datas corrigidas'}</b><span class="muted">${histStamp(c)}${c.reclass ? ' · reclassificado de replanejamento' : ''}</span>${c.comentario ? `<span>${esc(c.comentario)}</span>` : ''}</div></li>`;
   }).join('')}</ul></div>`;
 }
 // transforma o replanejamento i em correção (o primeiro também corrige o plano original)
@@ -4862,7 +4887,7 @@ function openEtapa(aid, sid) {
     const dt = new Date(r.em), ch = [];
     if (r.iniDe !== r.iniPara) ch.push(`Início ${fds(P(r.iniDe))} → ${fds(P(r.iniPara))} ${dlt(dd(P(r.iniDe), P(r.iniPara)))}`);
     if (r.fimDe !== r.fimPara) ch.push(`Fim ${fds(P(r.fimDe))} → ${fds(P(r.fimPara))} ${dlt(dd(P(r.fimDe), P(r.fimPara)))}`);
-    return `<li><div class="mk">${revSvg(i + 1)}</div><div><div class="hd"><b>Revisão ${i + 1}</b><span class="when">${isNaN(dt) ? '' : dt.toLocaleDateString('pt-BR')}${r.por && personName(r.por) ? ' · ' + esc(personName(r.por)) : ''}</span></div><div class="ch">${ch.join('<span>·</span>')}</div><div class="why"><span class="mot">${esc(MOTIVOS[r.motivo] || 'Outro')}</span>${esc(r.comentario || '')}</div>${mode === 'full' ? `<button type="button" class="lnk rp-fix" data-act="rp-fix-s" data-id="${aid}" data-sid="${sid}" data-i="${i}">Foi erro de cadastro? Reclassificar como correção</button>` : ''}</div></li>`;
+    return `<li><div class="mk">${revSvg(i + 1)}</div><div><div class="hd"><b>Revisão ${i + 1}</b><span class="when">${histStamp(r)}</span></div><div class="ch">${ch.join('<span>·</span>')}</div><div class="why"><span class="mot">${esc(MOTIVOS[r.motivo] || 'Outro')}</span>${esc(r.comentario || '')}</div>${mode === 'full' ? `<button type="button" class="lnk rp-fix" data-act="rp-fix-s" data-id="${aid}" data-sid="${sid}" data-i="${i}">Foi erro de cadastro? Reclassificar como correção</button>` : ''}</div></li>`;
   }).reverse().join('')}</ul>` : ''}${corrList(s.correcoes)}</div>` : '';
   const fin = typeof finVisible === 'function' && finVisible(a.metaId) ? (() => {
     const F = finPlan(a.metaId), r = F && F.rows.find(z => z.x.a.id === aid), u = r && r.units ? r.units.find(z => z.s.id === sid) : null;
@@ -4877,8 +4902,8 @@ function openEtapa(aid, sid) {
       <button type="button" class="et-parent" data-act="open-act" data-id="${aid}">${ic('seta', 'flip')}<span>Etapa de <b>${esc(a.titulo)}</b> · ${fds(P(a.iniPlan))} → ${fds(P(a.fimPlan))}</span></button></div>
     <div class="dr-b">
       <fieldset class="box"><legend>Planejamento</legend>
-        <div class="fgrid"><div class="f"><label for="et-ini">Início planejado</label><input class="inp" type="date" id="et-ini" value="${esc(s.iniPlan)}" min="${esc(a.iniPlan)}" max="${esc(a.fimPlan)}" ${dis}></div>
-        <div class="f"><label for="et-fim">Fim planejado</label><input class="inp" type="date" id="et-fim" value="${esc(s.fimPlan)}" min="${esc(a.iniPlan)}" max="${esc(a.fimPlan)}" ${dis}></div></div>
+        <div class="fgrid"><div class="f"><label for="et-ini">Início planejado</label><input class="inp" type="date" id="et-ini" value="${esc(s.iniPlan)}" min="${esc(a.iniPlan)}" max="${esc(a.fimPlan)}" ${disx}></div>
+        <div class="f"><label for="et-fim">Fim planejado</label><input class="inp" type="date" id="et-fim" value="${esc(s.fimPlan)}" min="${esc(a.iniPlan)}" max="${esc(a.fimPlan)}" ${disx}></div></div>
       </fieldset>
       <fieldset class="box"><legend>Execução</legend>
         <div class="fgrid"><div class="f"><label for="et-inir">Início real</label><div class="withbtn"><input class="inp" type="date" id="et-inir" value="${esc(s.iniReal || '')}" max="${ISO(T)}" ${disx}>${mode !== 'ro' ? `<button type="button" class="btn sm" data-act="set-today" data-for="et-inir">Hoje</button>` : ''}</div></div>
@@ -4919,7 +4944,7 @@ async function saveEtapa(aid, sid, mode) {
   if (ir != null && fr != null && fr < ir) return err('O fim real não pode ser antes do início real.');
   if ((ir != null && ir > T) || (fr != null && fr > T)) return err('Datas reais não podem estar no futuro.');
   if (fr != null && ev.progresso != null) ev.progresso = 100;
-  let msg = `E${k + 1} · ${old.nome} atualizada`, corr = false;
+  let msg = `E${k + 1} · ${old.nome} atualizada`, corr = false, rep = false;
   if (mode === 'full') {
     const v = { nome: $('#et-nome').value.trim(), respId: $('#et-resp').value, peso: +$('#et-peso').value || 1, iniPlan: $('#et-ini').value, fimPlan: $('#et-fim').value };
     const ip = P(v.iniPlan), fp = P(v.fimPlan), ai = P(cur.iniPlan), af = P(cur.fimPlan);
@@ -4936,9 +4961,25 @@ async function saveEtapa(aid, sid, mode) {
       else { replans = [...replans, { ...mud, motivo: r.motivo }]; msg = `E${k + 1} · ${v.nome} replanejada: ${fds(P(old.iniPlan))}→${fds(ip)}, ${fds(P(old.fimPlan))}→${fds(fp)}`; }
     }
     list[k] = { ...old, ...v, ...ev, iniOrig: old.iniOrig || old.iniPlan, fimOrig: old.fimOrig || old.fimPlan, replans, ...(v.respId && v.respId !== (old.respId || '') ? { atribuidoEm: nowISO(), atribuidoPor: S.userId } : {}) };
-  } else list[k] = { ...old, ...ev };
+  } else {
+    // responsável da etapa: execução e, se mudou o plano, replanejamento (sem correção de cadastro)
+    const ip = $('#et-ini').value, fp = $('#et-fim').value, upd = { ...ev };
+    if (ip !== old.iniPlan || fp !== old.fimPlan) {
+      const ai = P(cur.iniPlan), af = P(cur.fimPlan);
+      if (P(ip) == null || P(fp) == null) return err('Informe o início e o fim planejados.');
+      if (P(fp) < P(ip)) return err('O fim planejado não pode ser antes do início.');
+      if (P(ip) < ai || P(fp) > af) return err(`A etapa precisa caber dentro da atividade (${fds(ai)} → ${fds(af)}).`);
+      const replans = old.replans || [];
+      const r = await askReplan({ codigo: `${cur.codigo} · E${k + 1}`, titulo: old.nome, iniOrig: old.iniOrig || old.iniPlan, fimOrig: old.fimOrig || old.fimPlan, iniPlan: old.iniPlan, fimPlan: old.fimPlan, replans }, ip, fp, { noCorr: true, oque: 'etapa' });
+      if (!r) return;
+      Object.assign(upd, { iniPlan: ip, fimPlan: fp, iniOrig: old.iniOrig || old.iniPlan, fimOrig: old.fimOrig || old.fimPlan,
+        replans: [...replans, { em: nowISO(), por: S.userId, porNome: (S.me && S.me.nome) || '', iniDe: old.iniPlan, iniPara: ip, fimDe: old.fimPlan, fimPara: fp, motivo: r.motivo, comentario: r.comentario }] });
+      msg = `E${k + 1} · ${old.nome} replanejada: ${fds(P(old.iniPlan))}→${fds(P(ip))}, ${fds(P(old.fimPlan))}→${fds(P(fp))}`; rep = true;
+    }
+    list[k] = { ...old, ...upd };
+  }
   const doc = await saveSubs(cur, list, msg);
-  if (doc) { closeDrawer(); toast(corr ? 'Datas corrigidas. Não conta como replanejamento.' : 'Etapa salva.', 'ok'); if (fr != null && !old.fimReal && fr <= P(list[k].fimPlan)) celebrate(); }
+  if (doc) { closeDrawer(); toast(corr ? 'Datas corrigidas. Não conta como replanejamento.' : rep ? 'Replanejamento da etapa registrado.' : 'Etapa salva.', 'ok'); if (fr != null && !old.fimReal && fr <= P(list[k].fimPlan)) celebrate(); }
 }
 // mantém o diário da ficha da etapa em dia quando um dia é marcado
 function etapaRefresh() {

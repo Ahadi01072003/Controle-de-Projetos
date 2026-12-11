@@ -2288,12 +2288,17 @@ function vReplans() {
     if (r.iniDe !== r.iniPara) ch.push(`Início ${fds(P(r.iniDe))} → ${fds(P(r.iniPara))} ${dlt(dd(P(r.iniDe), P(r.iniPara)))}`);
     if (r.fimDe !== r.fimPara) ch.push(`Fim ${fds(P(r.fimDe))} → ${fds(P(r.fimPara))} ${dlt(dd(P(r.fimDe), P(r.fimPara)))}`);
     return g + `<li data-act="open-act" data-id="${x.a.id}" style="cursor:pointer" tabindex="0"><div class="mk">${revSvg(n)}</div><div style="min-width:0">
-      <div class="hd"><span class="mono muted" style="font-size:12px">${esc(x.a.codigo || '')}</span><b>${esc(x.a.titulo)}</b><span class="when">${isNaN(dt) ? '' : dt.toLocaleDateString('pt-BR') + ' ' + dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${r.por && personName(r.por) ? ' · ' + esc(personName(r.por)) : ''}</span></div>
+      <div class="hd"><span class="mono muted" style="font-size:12px">${esc(x.a.codigo || '')}</span><b>${esc(x.a.titulo)}</b><span class="when">${histStamp(r)}</span></div>
       <div class="ch">${ch.join('<span>·</span>')}</div>
       <div class="why"><span class="mot">${esc(MOTIVOS[r.motivo] || r.motivo || 'Outro')}</span>${esc(r.comentario || '')}</div></div></li>`; }).join('')}</ul></div>`;
   return `<div class="rgrid">${kpis}${motHTML}${topHTML}${tl}</div>`;
 }
 function personName(uid) { if (uid === S.userId) return 'você'; return S.names[uid] || ''; }
+// histórico de replanejamentos / correções: data e hora + quem fez
+function histStamp(r) {
+  const dt = new Date(r.em), quem = r.porNome || (r.por === S.userId ? ((S.me && S.me.nome) || 'você') : personName(r.por));
+  return [isNaN(dt) ? '' : `${dt.toLocaleDateString('pt-BR')} às ${dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`, quem ? `por <b class="who">${esc(quem)}</b>` : ''].filter(Boolean).join(' · ');
+}
 
 /* ===================== DRAWER: atividade ===================== */
 function openDrawer(html, focusFirst = true) {
@@ -2322,7 +2327,7 @@ function openAct(id, preset = {}) {
       const dt = new Date(r.em), ch = [];
       if (r.iniDe !== r.iniPara) ch.push(`Início ${fds(P(r.iniDe))} → ${fds(P(r.iniPara))} ${dlt(dd(P(r.iniDe), P(r.iniPara)))}`);
       if (r.fimDe !== r.fimPara) ch.push(`Fim ${fds(P(r.fimDe))} → ${fds(P(r.fimPara))} ${dlt(dd(P(r.fimDe), P(r.fimPara)))}`);
-      return `<li><div class="mk">${revSvg(i + 1)}</div><div><div class="hd"><b>Revisão ${i + 1}</b><span class="when">${isNaN(dt) ? '' : dt.toLocaleDateString('pt-BR')}${r.por && personName(r.por) ? ' · ' + esc(personName(r.por)) : ''}</span></div><div class="ch">${ch.join('<span>·</span>')}</div><div class="why"><span class="mot">${esc(MOTIVOS[r.motivo] || 'Outro')}</span>${esc(r.comentario || '')}</div>${canManage(a.metaId) ? `<button type="button" class="lnk rp-fix" data-act="rp-fix" data-id="${a.id}" data-i="${i}">Foi erro de cadastro? Reclassificar como correção</button>` : ''}</div></li>`;
+      return `<li><div class="mk">${revSvg(i + 1)}</div><div><div class="hd"><b>Revisão ${i + 1}</b><span class="when">${histStamp(r)}</span></div><div class="ch">${ch.join('<span>·</span>')}</div><div class="why"><span class="mot">${esc(MOTIVOS[r.motivo] || 'Outro')}</span>${esc(r.comentario || '')}</div>${canManage(a.metaId) ? `<button type="button" class="lnk rp-fix" data-act="rp-fix" data-id="${a.id}" data-i="${i}">Foi erro de cadastro? Reclassificar como correção</button>` : ''}</div></li>`;
     }).reverse().join('')}</ul>${corrList(a.correcoes)}</div>` : '';
   // resumo do plano numa linha (os quadros de variação ficam em "Mais detalhes")
   const planLine = c ? `<div class="planline"><span>${ic('cal')}Plano <b class="mono">${fds(c.ip)} → ${fds(c.fp)}</b></span><span class="muted">${!c.dIni && !c.dFim ? 'igual ao original' : `original ${fds(c.io)} → ${fds(c.fo)} ${dlt(c.dFim, false)}`}</span>${c.done ? `<span>Concluída ${fds(c.fr)} ${dlt(c.desvio, false)}</span>` : c.canc ? '' : `<span class="${c.rest < 0 ? 'neg' : ''}">${c.rest < 0 ? fdelta(-c.rest) + ' de atraso' : c.rest === 0 ? 'vence hoje' : 'faltam ' + c.rest + ' ' + U()}</span>`}</div>` : '';
@@ -2459,7 +2464,7 @@ function nextCode() {
 }
 
 /* replanejamento: motivo obrigatório */
-function askReplan(a, ini, fim) {
+function askReplan(a, ini, fim, opts = {}) {
   return new Promise(res => {
     const io = P(a.iniOrig) ?? P(a.iniPlan), fo = P(a.fimOrig) ?? P(a.fimPlan);
     const n = (a.replans || []).length + 1;
@@ -2469,7 +2474,7 @@ function askReplan(a, ini, fim) {
     openModal(`<form id="frp" novalidate>
       <div class="md-h"><h3>Mudança nas datas planejadas</h3><p>${esc(a.codigo || '')} · ${esc(a.titulo)}</p></div>
       <div class="md-b">
-        <div class="f"><span class="lab">O que é esta mudança?</span><div class="seg-ctl rp-tipo"><label><input type="radio" name="rp-tipo" value="replan" checked>Replanejamento</label><label><input type="radio" name="rp-tipo" value="correcao">Correção de erro de cadastro</label></div>
+        <div class="f" ${opts.noCorr ? 'hidden' : ''}><span class="lab">O que é esta mudança?</span><div class="seg-ctl rp-tipo"><label><input type="radio" name="rp-tipo" value="replan" checked>Replanejamento</label><label><input type="radio" name="rp-tipo" value="correcao">Correção de erro de cadastro</label></div>
           <span class="hint" id="rp-th">O prazo mudou de fato: conta como replanejamento, com motivo, e a variação é medida contra o plano original.</span></div>
         <div class="revcard"><div class="rh">${revSvg(n)}Revisão ${n}</div>
           <table><thead><tr><th></th><th>De</th><th>Para</th><th>vs. anterior</th><th>vs. original</th></tr></thead><tbody>
@@ -2478,7 +2483,7 @@ function askReplan(a, ini, fim) {
           </tbody></table></div>
         <div id="rp-motw"><div class="f"><span class="lab">Motivo <span class="req">*</span></span><div class="chips">${Object.entries(MOTIVOS).map(([k, l]) => `<label><input type="radio" name="rp-mot" value="${k}">${l}</label>`).join('')}</div></div>
         <div class="f"><label for="rp-txt" id="rp-txl">Justificativa <span class="req">*</span></label><textarea class="inp" id="rp-txt" maxlength="600" placeholder="O que aconteceu e o que muda a partir de agora"></textarea></div>
-        </div><p class="muted" id="rp-note" style="margin:0;font-size:12.5px">A data original (${fds(io)} → ${fds(fo)}) continua guardada como referência das variações. O atraso passa a ser medido pelo novo plano.</p>
+        </div>${opts.noCorr ? `<p class="muted" style="margin:0;font-size:12.5px">Fica registrado no histórico da ${opts.oque || 'atividade'} com seu nome, a data e a hora.</p>` : ''}<p class="muted" id="rp-note" style="margin:0;font-size:12.5px">A data original (${fds(io)} → ${fds(fo)}) continua guardada como referência das variações. O atraso passa a ser medido pelo novo plano.</p>
         <p class="err" id="rp-err" role="alert"></p>
       </div>
       <div class="md-f"><button type="button" class="btn ghost" data-act="close-modal">Voltar e revisar</button><button type="submit" class="btn primary">${ic('rev')}Confirmar replanejamento</button></div></form>`);

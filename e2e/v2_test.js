@@ -208,10 +208,20 @@ const ok = (c, msg) => { console.log((c ? 'ok   ' : 'FALHA') + ' ' + msg); if (!
     await r2.click('[data-act="tog-sub"][data-id="act-et"]').catch(() => {}); await r2.waitForTimeout(500);
     await r2.click('.g-label[data-act="edit-sub"][data-sid="e2"]'); await r2.waitForTimeout(800);
     ok((await r2.$eval('#drTitle', e => e.textContent)) === 'Acabamento', 'clicar na etapa abre a ficha completa da etapa');
-    ok(await r2.$eval('#et-nome', e => e.disabled) && !(await r2.$eval('#et-inir', e => e.disabled)), 'responsável lança na etapa dele, mas não muda o plano');
+    ok(await r2.$eval('#et-nome', e => e.disabled) && !(await r2.$eval('#et-inir', e => e.disabled)) && !(await r2.$eval('#et-fim', e => e.disabled)), 'responsável lança e replaneja a etapa dele, mas não renomeia nem troca o responsável');
     ok(await r2.$('.et-parent') !== null, 'ficha da etapa leva de volta à atividade');
     await r2.fill('#et-inir', await r2.evaluate(() => ISO(today()))); await r2.click('#fet button[type=submit]'); await r2.waitForTimeout(900);
     ok(!!(await T(r2, () => window.__T__.docs.find(d => d.id === 'act-et').data.etapas[1].iniReal)), 'início real da etapa salvo pela ficha da etapa');
+    // responsável replaneja a etapa: pede motivo, sem opção de correção, e grava quem fez
+    await T(r2, () => openEtapa('act-et', 'e2')); await r2.waitForTimeout(600);
+    const ep = await T(r2, () => { const a = window.__T__.docs.find(d => d.id === 'act-et').data, s = a.etapas[1]; const nf = P(s.fimPlan) - 1 >= P(s.iniPlan) ? ISO(P(s.fimPlan) - 1) : a.fimPlan; return { nf, n: (s.replans || []).length }; });
+    await r2.fill('#et-fim', ep.nf); await r2.click('#fet button[type=submit]'); await r2.waitForTimeout(500);
+    ok(await r2.$eval('#frp .rp-tipo', e => e.closest('.f').hidden), 'replanejar a etapa pede motivo e não oferece "correção de cadastro" ao responsável');
+    await r2.click('#frp .chips label'); await r2.fill('#rp-txt', 'Etapa precisa de outro prazo'); await r2.click('#frp button[type=submit]'); await r2.waitForTimeout(1000);
+    const es = await T(r2, () => window.__T__.docs.find(d => d.id === 'act-et').data.etapas[1]);
+    ok(es.fimPlan === ep.nf && es.replans.length === ep.n + 1 && es.replans[es.replans.length - 1].porNome === 'Responsável FUP', 'replanejamento da etapa gravado com o nome de quem fez');
+    await T(r2, () => { S.moreOpen = true; openEtapa('act-et', 'e2'); }); await r2.waitForTimeout(600);
+    ok(/às \d{2}:\d{2}/.test(await r2.$eval('#et-more .tl li .when', e => e.textContent)), 'histórico da etapa mostra data e hora');
     await ctx2.close();
   }
 
@@ -295,6 +305,39 @@ const ok = (c, msg) => { console.log((c ? 'ok   ' : 'FALHA') + ' ' + msg); if (!
     const gs = await open(); await login(gs, 'gestor@teste.com'); await go(gs, 'pessoas');
     ok(await gs.$('.pctbl') !== null && await gs.$('[data-act="pc-del"]') === null, 'gestor vê o cadastro de responsáveis, mas não tem botão de excluir');
     await gs.close();
+  }
+
+  // 5f. responsável replaneja a própria atividade (a etapa é testada no bloco do diário); fica no histórico com nome, data e hora
+  {
+    const rp = await open(); await login(rp, 'resp@teste.com');
+    const info = await T(rp, fup => { const me = myPessoa(), T0 = today();
+      const own = S.atividades.filter(a => a.metaId === fup && a.respId === me && !a.fimReal && !subsOf(a).length)[0];
+      const other = S.atividades.filter(a => a.metaId === fup && a.respId && a.respId !== me)[0];
+      return { own: own && { id: own.id, fim: own.fimPlan, n: (own.replans || []).length }, other: other && other.id }; }, FUP);
+    ok(!!info.own, 'responsável tem atividade própria para replanejar');
+    if (info.own) {
+      await T(rp, id => openAct(id), info.own.id); await rp.waitForTimeout(500);
+      ok(await rp.$eval('#a-fim', e => !e.disabled) && await rp.$eval('#a-titulo', e => e.disabled), 'responsável pode mudar as datas planejadas da própria atividade (o resto segue travado)');
+      const nf = await T(rp, f => ISO(P(f) + 5), info.own.fim);
+      await rp.fill('#a-fim', nf); await rp.click('#fa button[type=submit]'); await rp.waitForTimeout(500);
+      ok(await rp.$('#frp') !== null, 'mudar o plano pede motivo e justificativa');
+      ok(await rp.$eval('#frp .rp-tipo', e => e.closest('.f').hidden), 'responsável não vê a opção "correção de cadastro" (só gestor)');
+      await rp.click('#frp button[type=submit]'); await rp.waitForTimeout(200);
+      ok(/motivo/i.test(await rp.$eval('#rp-err', e => e.textContent)), 'sem motivo não confirma');
+      await rp.click('#frp .chips label'); await rp.fill('#rp-txt', 'Fornecedor atrasou a entrega'); await rp.click('#frp button[type=submit]'); await rp.waitForTimeout(1000);
+      const d = await T(rp, id => window.__T__.docs.find(x => x.id === id).data, info.own.id);
+      const last = (d.replans || [])[d.replans.length - 1] || {};
+      ok(d.fimPlan === nf && d.replans.length === info.own.n + 1, 'replanejamento do responsável gravado como nova revisão');
+      ok(last.por === 'u-resp' && last.porNome === 'Responsável FUP' && !isNaN(new Date(last.em)), 'revisão guarda quem fez, data e hora');
+      await T(rp, id => { S.moreOpen = true; openAct(id); }, info.own.id); await rp.waitForTimeout(500);
+      const when = await rp.$eval('#a-more .tl li .when', e => e.textContent);
+      ok(/\d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}/.test(when) && /Responsável FUP/.test(when), `histórico da atividade mostra data, hora e usuário ("${when.trim()}")`);
+      await T(rp, () => closeDrawer()); await rp.waitForTimeout(300);
+    }
+    if (info.other) { await T(rp, id => openAct(id), info.other); await rp.waitForTimeout(500);
+      ok(await rp.$eval('#a-fim', e => e.disabled), 'na atividade de outra pessoa as datas planejadas continuam travadas');
+      await T(rp, () => closeDrawer()); await rp.waitForTimeout(300); }
+    await rp.close();
   }
 
   // 6. celular: barra de baixo e "Mais" com sair

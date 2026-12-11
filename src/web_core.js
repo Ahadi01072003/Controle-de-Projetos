@@ -249,7 +249,7 @@ function vUsuarios() {
       <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="bk-export">${ic('down')}Baixar backup</button><button class="btn" data-act="bk-import">${ic('up')}Restaurar backup</button></div></div>
     <div class="card rise"><div class="card-h"><h2>Como funcionam os acessos</h2></div>
       <div class="lvhelp-grid"><div><b>Leitor</b><span>Vê o projeto (painel, atividades, cronograma, reunião). Não altera nada.</span></div>
-      <div><b>Responsável</b><span>Vê o projeto e lança só nas atividades e etapas em que é o responsável: início, conclusão, avanço e diário. Precisa estar ligado a um responsável cadastrado.</span></div>
+      <div><b>Responsável</b><span>Vê o projeto e lança só nas atividades e etapas em que é o responsável: início, conclusão, avanço, diário e replanejamento (com motivo, fica no histórico). Precisa estar ligado a um responsável cadastrado.</span></div>
       <div><b>Gestor</b><span>Controla o projeto inteiro: atividades, etapas, replanejamentos, diário, reunião e importação.</span></div>
       <div><b>Administrador</b><span>Tudo, em todos os projetos: cria projetos, usuários e acessos.</span></div>
       <div><b>Financeiro (R$)</b><span>Marcado por projeto. Lança e vê contrato, pagamentos, faturamento direto e aditivos. Sem ele, quem é do projeto vê só os totais no painel.</span></div></div></div>

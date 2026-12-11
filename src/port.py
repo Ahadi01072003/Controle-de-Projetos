@@ -104,6 +104,8 @@ R("""id="a-inir" value="${esc(d.iniReal || '')}" max="${ISO(T)}" ${dis}>${ro ?""
 R("""id="a-fimr" value="${esc(d.fimReal || '')}" max="${ISO(T)}" ${dis}>${ro ?""", """id="a-fimr" value="${esc(d.fimReal || '')}" max="${ISO(T)}" ${disx}>${ro ?""")
 R("""id="a-progon" ${d.progresso != null ? 'checked' : ''} ${dis}>""", """id="a-progon" ${d.progresso != null ? 'checked' : ''} ${disx}>""")
 R("""value="${d.progresso ?? 0}" ${dis}><output id="a-progout">""", """value="${d.progresso ?? 0}" ${disx}><output id="a-progout">""")
+R("""id="a-ini" value="${esc(d.iniPlan)}" ${dis}>""", """id="a-ini" value="${esc(d.iniPlan)}" ${disx}>""")
+R("""id="a-fim" value="${esc(d.fimPlan)}" ${dis}>""", """id="a-fim" value="${esc(d.fimPlan)}" ${disx}>""")
 R("""<textarea class="inp" id="a-obs" ${dis} maxlength="2000">""", """<textarea class="inp" id="a-obs" ${disx} maxlength="2000" ${mode === 'exec' ? 'placeholder="Anote aqui o que for importante sobre esta atividade"' : ''}>""")
 R("""${ro ? '' : '<option value="__new">＋ Cadastrar novo projeto…</option>'}""", """${mode === 'full' && S.isAdmin ? '<option value="__new">＋ Cadastrar novo projeto…</option>' : ''}""")
 R("""${ro ? '' : '<option value="__new">＋ Cadastrar nova pessoa…</option>'}""", """${mode === 'full' ? '<option value="__new">＋ Cadastrar nova pessoa…</option>' : ''}""")
@@ -111,15 +113,35 @@ R("""<div class="dr-f">${a && !ro ? `<button type="button" class="btn danger sm"
 R("""  const a = ed.orig, T = today(), err = $('#a-err');
   const v = {""", """  const a = ed.orig, T = today(), err = $('#a-err');
   if (a && !canManage(a.metaId)) {
-    // responsável: só grava a execução (o banco também confere)
+    // responsável: grava a execução e, se mudou o plano, o replanejamento (o banco também confere)
     const ev = { iniReal: $('#a-inir').value || '', fimReal: $('#a-fimr').value || '', progresso: $('#a-progon').checked ? +$('#a-prog').value : null, ...(canLog(a, null) ? { obs: $('#a-obs').value.trim() } : {}) };
     const ir0 = P(ev.iniReal), fr0 = P(ev.fimReal), fail0 = m => { err.textContent = m; return false; };
+    const ip0 = $('#a-ini').value, fp0 = $('#a-fim').value, rep0 = canLog(a, null) && (ip0 !== a.iniPlan || fp0 !== a.fimPlan);
+    if (rep0) {
+      if (P(ip0) == null || P(fp0) == null) return fail0('Informe o início e o fim planejados.');
+      if (P(fp0) < P(ip0)) return fail0('O fim planejado não pode ser antes do início planejado.');
+      if (subsOf(a).some(s => P(s.iniPlan) < P(ip0) || P(s.fimPlan) > P(fp0))) return fail0('Há etapas fora das novas datas. Replaneje as etapas primeiro ou peça ao gestor.');
+    }
     if (fr0 != null && ir0 == null) return fail0('Informe o início real antes do fim real.');
     if (ir0 != null && fr0 != null && fr0 < ir0) return fail0('O fim real não pode ser antes do início real.');
     if ((ir0 != null && ir0 > T) || (fr0 != null && fr0 > T)) return fail0('Datas reais não podem estar no futuro.');
     if (fr0 != null && ev.progresso != null) ev.progresso = 100;
+    err.textContent = '';
+    if (rep0) {
+      const r0 = await askReplan(a, ip0, fp0, { noCorr: true });
+      if (!r0) return;
+      Object.assign(ev, { iniPlan: ip0, fimPlan: fp0, replans: [...(a.replans || []), { em: nowISO(), por: S.userId, porNome: (S.me && S.me.nome) || '', iniDe: a.iniPlan, iniPara: ip0, fimDe: a.fimPlan, fimPara: fp0, motivo: r0.motivo, comentario: r0.comentario }] });
+      if (!a.iniOrig) ev.iniOrig = a.iniPlan;
+      if (!a.fimOrig) ev.fimOrig = a.fimPlan;
+    }
     ev.atualizadoEm = nowISO();
-    if (await write(() => db.doc('atividades/' + a.id).update(ev))) { logEvt('edicao', a, `Lançamento: ${[ev.iniReal !== (a.iniReal || '') ? 'início real ' + fds(ir0) : '', ev.fimReal !== (a.fimReal || '') ? 'concluída em ' + fds(fr0) : '', ev.progresso !== (a.progresso ?? null) ? 'avanço ' + ev.progresso + '%' : '', 'obs' in ev && ev.obs !== (a.obs || '') ? 'observações' : ''].filter(Boolean).join(', ') || 'sem mudanças'}`); closeDrawer(); toast('Lançamento salvo.', 'ok'); if (fr0 != null && !a.fimReal && fr0 <= P(a.fimPlan)) celebrate(); }
+    if (await write(() => db.doc('atividades/' + a.id).update(ev))) {
+      if (rep0) logEvt('replan', a, `Replanejada: ${fds(P(a.iniPlan))}→${fds(P(ip0))}, ${fds(P(a.fimPlan))}→${fds(P(fp0))} · ${MOTIVOS[ev.replans[ev.replans.length - 1].motivo]}`);
+      const lan = [ev.iniReal !== (a.iniReal || '') ? 'início real ' + fds(ir0) : '', ev.fimReal !== (a.fimReal || '') ? 'concluída em ' + fds(fr0) : '', ev.progresso !== (a.progresso ?? null) ? 'avanço ' + ev.progresso + '%' : '', 'obs' in ev && ev.obs !== (a.obs || '') ? 'observações' : ''].filter(Boolean);
+      if (lan.length || !rep0) logEvt('edicao', a, `Lançamento: ${lan.join(', ') || 'sem mudanças'}`);
+      closeDrawer(); toast(rep0 ? `Replanejamento registrado (revisão ${ev.replans.length}).` : 'Lançamento salvo.', 'ok');
+      if (fr0 != null && !a.fimReal && fr0 <= P(rep0 ? fp0 : a.fimPlan)) celebrate();
+    }
     return;
   }
   const v = {""")
